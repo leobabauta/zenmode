@@ -444,10 +444,23 @@ export const usePlannerStore = create<PlannerState>()(
               }
 
               const addOccurrence = (dayKey: string) => {
-                // Skip if an identical recurring task already exists on this day
+                // Skip if a task with this text already sits on this day --
+                // whether or not it carries recurrence.
+                //
+                // This used to require i.recurrence, which made the guard blind
+                // to plain copies. A set of "FM focus session 12p" / "FLA focus
+                // session 9a" / "Post FMB Friday checkin" rows was bulk-inserted
+                // in March 2026 with recurrence null and order 0; when the same
+                // series was given a recurrence in August the guard could not see
+                // them, so it generated a second copy on every one of those days
+                // through the 365-day horizon. Both dedup passes in
+                // auto-move-items also skip non-recurring items, so nothing
+                // cleaned it up afterwards.
                 const duplicate = Object.values(state.items).find(
-                  (i) => i.dayKey === dayKey && i.text === item.text && i.recurrence &&
-                    i.recurrence.type === recurrence.type && i.recurrence.interval === recurrence.interval
+                  (i) => i.dayKey === dayKey
+                    && i.text === item.text
+                    && !i.completed
+                    && !i.isArchived
                 );
                 if (duplicate) return;
 
