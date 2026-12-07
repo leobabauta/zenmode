@@ -185,7 +185,20 @@ function computeAutoMove(items: ItemRow[], todayKey: string, cutoffKey: string) 
     }
 
     const moves = (item.consecutive_moves ?? 0) + 1;
-    if (moves >= 4) {
+
+    // An Asana-linked task never escalates to Later. Escalation sets day_key to
+    // NULL, which takes the task off every day in Zenmode -- and an Asana task
+    // that is overdue is exactly the one Leo still needs in front of him. It
+    // also nulls asana_day_key, so dragging the task back onto a day afterwards
+    // reads as a user move and pushes a fresh due date to Asana, quietly hiding
+    // from the team how late the task actually is.
+    //
+    // Linked tasks therefore keep rolling to today indefinitely. Asana stays the
+    // record of when the work was really due, which is the whole point of the
+    // mirror columns. See docs/asana-sync.md.
+    const escalate = moves >= 4 && !item.asana_gid;
+
+    if (escalate) {
       // Escalate to Later
       laterMax += 1;
       toUpdate.push({
@@ -219,8 +232,8 @@ function computeAutoMove(items: ItemRow[], todayKey: string, cutoffKey: string) 
       if (child.parent_id === item.id && child.day_key !== todayKey) {
         toUpdate.push({
           id: child.id,
-          day_key: moves >= 4 ? null : todayKey,
-          is_later: moves >= 4 ? true : child.is_later,
+          day_key: escalate ? null : todayKey,
+          is_later: escalate ? true : child.is_later,
           updated_at: now,
         });
       }
